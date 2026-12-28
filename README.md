@@ -25,5 +25,14 @@ User manual: [PDF](PhononLab_User_Manual_EN.pdf) · [Word](PhononLab_User_Manual
 
 ## Authors
 
-Department of Physics, National Central University, Taiwan  
-國立中央大學 物理學系
+Chun-Chuen Yang（楊仲準）  
+Magnetic and Energy Materials Laboratory, Department of Physics, National Central University, Taiwan  
+國立中央大學物理學系 磁性與能源材料實驗室
+
+[線上版 Online version](https://sites.google.com/view/magneticenergylab/%E5%85%AC%E7%94%A8%E7%A8%8B%E5%BC%8F/%E6%99%B6%E6%A0%BC%E5%8B%95%E5%8A%9B%E5%AD%B8%E8%88%87%E9%9B%BB%E8%81%B2%E8%83%BD%E5%B8%B6%E6%A8%A1%E6%93%AC) · [實驗室網站 Laboratory website](https://sites.google.com/view/magneticenergylab/)
+
+## Acknowledgements
+
+Supported by the National Science and Technology Council (NSTC), Taiwan, including grant NSTC 115-2112-M-008-019.
+
+本程式之開發感謝國家科學及技術委員會（NSTC）卓越領航研究計畫「溶劑脫附輔助有序化奈米孔洞骨架結構：機制與性能提升」及專題研究計畫「高熵尖晶石氧化物之基礎物性、AI 輔助 EXAFS 局域結構分析與磁場調控電池應用研究」（計畫編號：NSTC 115-2112-M-008-019）之支持。
