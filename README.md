@@ -1,6 +1,6 @@
 # PhononLab
 
-**PhononLab v2.3.1** · Lattice dynamics, phonons and Raman/infrared symmetry analysis.
+**PhononLab v2.3.2** · Lattice dynamics, phonons and Raman/infrared symmetry analysis.
 
 ## Quick start
 

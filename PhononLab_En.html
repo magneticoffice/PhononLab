@@ -2937,12 +2937,21 @@ function renderSWTable() {
 // ---------- path UI ----------
 function setPathUI() { setTimeout(() => { if (typeof drawBZ === 'function') drawBZ(); }); $('pathBasis').value = S.path.basis; $('pathPts').value = PH.pathToText(S.path); $('pathStr').value = S.path.path; $('pathInfo').innerHTML = `${t('latt')}: <b>${S.prim.lat}</b>` + (S.path.approx ? ` · <span style="color:var(--warn-line)">${t('approxPath')}</span>` : ''); }
 $('pathReset').onclick = () => { if (!S.prim) return; S.path = PH.defaultPath(S.prim); setPathUI(); };
+// The BvK bond table must belong to the present structure. A table kept from an earlier structure matches no bond: every force constant and frequency is then 0.
+function bvkSync(all) {
+  if (!S.prim) return ''; const T = S.bvkTypes || [], now = PH.bvkBondTypes(S.prim, +$('bvkR').value), K = new Set(T.map(x => x.key)), hit = now.filter(x => K.has(x.key)).length;
+  if (hit && (!all || (hit === now.length && T.length === hit))) return '';
+  if (!T.length && !now.length && !all) return '';
+  if (!hit) $('bvkR').value = (Math.ceil(S.dmin * 1.25 * 20) / 20).toFixed(2);
+  $('bvkDetect').onclick(); return S.lang === 'zh' ? 'BvK 鍵型表屬於先前的結構，已依目前的結構重新偵測鍵型；力常數為預設值，請先擬合或修改。' : 'The BvK bond table belonged to an earlier structure. The bond types were detected again for the present one, with default spring constants; fit or edit them first.';
+}
+let bvkNote = '';
 function readPath() { const pts = PH.textToPts($('pathPts').value); if (pts.G && !pts['Γ']) pts['Γ'] = pts.G; const path = $('pathStr').value.replace(/\bG\b/g, 'Γ').replace(/GAMMA/gi, 'Γ'); if (pts.G) delete pts.G; return { basis: $('pathBasis').value, pts, path, approx: S.path && S.path.approx }; }
 
 // ---------- model building ----------
 function currentSpec() {
   const m = $('modelSel').value;
-  if (m === 'bvk') { if (!S.bvkTypes || !S.bvkTypes.length) throw new Error(t('bvkEmpty')); return { type: 'bvk', rcut: +$('bvkR').value, types: S.bvkTypes.map(x => Object.assign({}, x)) }; }
+  if (m === 'bvk') { bvkNote = bvkSync() || bvkNote; if (!S.bvkTypes || !S.bvkTypes.length) throw new Error(t('bvkEmpty')); if (S.bvkTypes.every(x => !x.kL && !x.kT)) throw new Error(S.lang === 'zh' ? '所有鍵型的 kL 與 kT 都是 0，頻率會全部為 0。請在鍵型表填入力常數。' : 'kL and kT of every bond type are 0, so every frequency would be 0. Enter spring constants in the bond table.'); return { type: 'bvk', rcut: +$('bvkR').value, types: S.bvkTypes.map(x => Object.assign({}, x)) }; }
   if (m === 'pair') { const pots = {}; let any = false; for (const k in S.pots) if (S.pots[k].type !== 'none') { pots[k] = { type: S.pots[k].type, p: S.pots[k].p.slice() }; any = true; } if (!any && !$('pairCoul').checked) throw new Error(t('noPairs')); return { type: 'pair', pots, rcut: +$('pairR').value, coulomb: $('pairCoul').checked, charges: Object.assign({}, S.charges) }; }
   if (m === 'sw') { if (elemsPresent().some(e => !S.swp[e])) throw new Error(t('swMissing')); return { type: 'sw', params: JSON.parse(JSON.stringify(S.swp)) }; }
   if (m === 'ext') { if (!S.ext) throw new Error(S.lang === 'zh' ? '請先匯入第一原理力常數檔（phonopy 或 QE）。' : 'Import first-principles force constants (phonopy or QE) first.'); return { type: 'ext', fc: S.ext.fc, mass: S.ext.atoms.map(a => a.mass), dd: S.ext.dd || null }; }
@@ -2955,7 +2964,7 @@ async function run(opts) {
   busy = true; $('runBtn').disabled = true; clr('runMsgs'); clr('dispDiag'); setProg('prog', 0.02);
   try {
     msg('runMsgs', 'i', t('computing')); await tick();
-    const spec = currentSpec(); S.spec = spec;
+    bvkNote = ''; const spec = currentSpec(); S.spec = spec;
     const t0 = performance.now();
     S.model = PH.buildModel(S.prim, spec); setProg('prog', 0.3); await tick();
     S.path = readPath(); S.samp = PH.samplePath(S.prim, S.path, +$('pathN').value || 240);
@@ -2970,6 +2979,7 @@ async function run(opts) {
     clr('runMsgs');
     msg('runMsgs', 'i', `${t('done')} · ${S.samp.qs.length} q · ${(performance.now() - t0).toFixed(0)} ms`);
     if (S.spec.type === 'ext') { const r = residText(); if (r && r[0] === 'w') msg('runMsgs', 'w', r[1]); }
+    if (bvkNote) { msg('runMsgs', 'w', bvkNote); msg('dispDiag', 'w', bvkNote); }
     diagnostics('runMsgs'); diagnostics('dispDiag');
     S.mode = null; plotDisp(); computeExp(); if (!stay) showTab('disp');
     computeGammaModes(); renderGammaTables(); drawBZ();
@@ -3138,7 +3148,7 @@ function adoptExternal(Ap, atoms, name, ucb) {
   prim.P = [0, 1, 2].map(i => PH.rowTimes(Ap[i], PH.inv3(st.A)));
   const keepCif = S.cif && S.prim && st.itn === S.st.itn ? S.cif : { formula: '' };
   S.st = st; S.prim = prim; S.cif = keepCif; S.dmin = PH.minDistance(prim);
-  S.path = PH.defaultPath(prim); setPathUI(); S.disp = null; S.exp = null; S.model = null; S.samp = null; plotDisp(); clearDos(); resetModeView();
+  bvkSync(true); S.path = PH.defaultPath(prim); setPathUI(); S.disp = null; S.exp = null; S.model = null; S.samp = null; plotDisp(); clearDos(); resetModeView();
   renderStruct(); $('modelSel').value = 'ext'; modelChanged(); S.gm = null; computeGroup(); renderGroup(); initElec(); initCp();
   return note;
 }
@@ -3986,7 +3996,7 @@ async function inverseOpt(k) {
   try {
     if ($('modelSel').value !== 'bvk' || !S.spec || S.spec.type !== 'bvk') {
       out.innerHTML = `<div class="msg w">${zh ? '反向最佳化需要 BvK 模型。' : 'Inverse optimization needs the BvK model.'} <button class="b" id="${k}ToBvk">${zh ? '切換為 BvK 並計算' : 'Switch to BvK and compute'}</button></div>`;
-      $(k + 'ToBvk').onclick = async () => { $('modelSel').value = 'bvk'; modelChanged(); if (!S.bvkTypes || !S.bvkTypes.length) $('bvkDetect').onclick(); await run({ stay: true }); out.innerHTML = `<div class="msg i">${zh ? '已切換為 BvK。請重新檢查峰的對應後再執行。' : 'Switched to BvK. Re-check the assignments, then run again.'}</div>`; renderFitTable('raman'); renderFitTable('ir'); };
+      $(k + 'ToBvk').onclick = async () => { $('modelSel').value = 'bvk'; modelChanged(); if (!S.bvkTypes || !S.bvkTypes.length) $('bvkDetect').onclick(); await run({ stay: true }); out.innerHTML = `<div class="msg i">${zh ? '已切換為 BvK。請重新檢查峰的對應後再執行。' : 'Switched to BvK. Re-check the assignments, then run again.'}</div>` + (bvkNote ? `<div class="msg w">${bvkNote}</div>` : ''); renderFitTable('raman'); renderFitTable('ir'); };
       return;
     }
     const tg = collectTargets(); if (!tg.length) throw new Error(zh ? '沒有已對應的峰（請在 ③ 指定對應或按「自動對應」）。' : 'No assigned peaks (assign in ③ or use Auto-assign).');
@@ -4119,7 +4129,7 @@ async function kitReport(l) {
   } finally { if (keep !== l) { setLang(keep); if (S.cpFit) refit(); } }
 }
 window.__ev = c => eval(c);
-setTimeout(() => { LabKit.init({cpAt:'header .hbar',cpNote:['多核心用於能帶、DOS 與網格計算。不使用 GPU（需要雙精度）。','Several cores are used for bands, DOS and mesh calculations. No GPU (double precision is needed).'], app: 'PhononLab', ver: '2.3.1', compute: 'compBox', lang: () => S.lang, name: () => S.st ? S.st.name : 'PhononLab', getState: kitState, setState: kitSet, report: kitReport }); LabKit.mount('ioBox'); LabKit.ui(); LabKit.restore(); window.PHLAB_ON = true; }, 0);
+setTimeout(() => { LabKit.init({cpAt:'header .hbar',cpNote:['多核心用於能帶、DOS 與網格計算。不使用 GPU（需要雙精度）。','Several cores are used for bands, DOS and mesh calculations. No GPU (double precision is needed).'], app: 'PhononLab', ver: '2.3.2', compute: 'compBox', lang: () => S.lang, name: () => S.st ? S.st.name : 'PhononLab', getState: kitState, setState: kitSet, report: kitReport }); LabKit.mount('ioBox'); LabKit.ui(); LabKit.restore(); window.PHLAB_ON = true; }, 0);
 window.PHLAB = { S, run, runDos, loadCIF, EXAMPLES, showTab, PD, VM, adoptExternal, applyASR, setPathUI, finishElec, plotElec, eModelChanged, renderGammaTables, computeGammaModes, Plot, PLOTS, PAL, PED, css, msg, clr, modelName, VA: typeof VA !== 'undefined' ? VA : null, EL: typeof EL !== 'undefined' ? EL : null, snapshot: typeof snapshot !== 'undefined' ? snapshot : null };
 })();
 
